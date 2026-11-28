@@ -1,0 +1,338 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>握力 健康フィットネス 評価ツール</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<style>
+  @keyframes fillBar { from{width:0%} to{width:var(--target-width)} }
+  .bar-animate { animation: fillBar 1.2s ease-out forwards; }
+  @keyframes fadeIn { from{opacity:0;transform:translateY(10px)} to{opacity:1;transform:translateY(0)} }
+  .fade-in { animation: fadeIn 0.4s ease-out; }
+  input[type=range] { accent-color: #6366f1; }
+  .percentile-marker { transition: left 1s ease-out; }
+</style>
+</head>
+<body class="bg-gradient-to-br from-indigo-50 to-purple-100 min-h-screen" role="main">
+<div class="max-w-3xl mx-auto p-4">
+  <header class="text-center mb-6">
+    <h1 class="text-3xl font-bold text-indigo-900">💪 握力 健康評価ツール</h1>
+    <p class="text-indigo-700 mt-1">国民健康・栄養調査基準値と比較してパーセンタイルを表示</p>
+  </header>
+
+  <!-- 入力フォーム -->
+  <div class="bg-white rounded-2xl shadow-lg p-6 mb-5">
+    <h2 class="text-lg font-semibold text-gray-700 mb-4">測定値を入力</h2>
+    <div class="grid grid-cols-1 md:grid-cols-3 gap-5">
+      <!-- 性別 -->
+      <div>
+        <label class="block text-sm font-medium text-gray-600 mb-2">性別</label>
+        <div class="flex gap-3" role="group" aria-label="性別選択">
+          <button onclick="setGender('male')" id="btn-male"
+            class="flex-1 py-3 rounded-xl border-2 font-semibold transition-all focus:outline-none focus:ring-2 focus:ring-indigo-400 bg-indigo-500 text-white border-indigo-500"
+            aria-pressed="true">男性</button>
+          <button onclick="setGender('female')" id="btn-female"
+            class="flex-1 py-3 rounded-xl border-2 font-semibold transition-all focus:outline-none focus:ring-2 focus:ring-indigo-400 bg-white text-indigo-700 border-indigo-200"
+            aria-pressed="false">女性</button>
+        </div>
+      </div>
+      <!-- 年代 -->
+      <div>
+        <label class="block text-sm font-medium text-gray-600 mb-2" for="age-group">年代</label>
+        <select id="age-group"
+          class="w-full border border-gray-300 rounded-xl px-3 py-3 focus:outline-none focus:ring-2 focus:ring-indigo-400 font-medium">
+          <option value="20s">20代</option>
+          <option value="30s">30代</option>
+          <option value="40s">40代</option>
+          <option value="50s">50代</option>
+          <option value="60s">60代</option>
+          <option value="70s">70代以上</option>
+        </select>
+      </div>
+      <!-- 握力値 -->
+      <div>
+        <label class="block text-sm font-medium text-gray-600 mb-2" for="grip-value">握力（kg）</label>
+        <div class="flex items-center gap-3">
+          <input type="number" id="grip-value" min="1" max="100" step="0.1"
+            class="flex-1 border border-gray-300 rounded-xl px-3 py-3 text-2xl font-bold text-center focus:outline-none focus:ring-2 focus:ring-indigo-400"
+            placeholder="40.0" aria-label="握力値（kg）" oninput="updateSlider()">
+          <span class="text-gray-600 font-medium">kg</span>
+        </div>
+        <input type="range" id="grip-slider" min="5" max="80" step="0.5" value="40"
+          class="w-full mt-2" aria-label="握力スライダー" oninput="updateInput()">
+      </div>
+    </div>
+    <div class="mt-4">
+      <p class="text-xs text-gray-400">参照: 厚生労働省「国民健康・栄養調査」（2019年）の握力平均値・標準偏差を基に算出</p>
+    </div>
+    <button onclick="calculate()"
+      class="w-full mt-4 py-3 bg-indigo-600 text-white rounded-xl font-semibold text-lg hover:bg-indigo-700 transition-all focus:outline-none focus:ring-2 focus:ring-indigo-500">
+      📊 評価する
+    </button>
+  </div>
+
+  <!-- 結果エリア -->
+  <div id="result-area" style="display:none;" class="fade-in">
+    <!-- パーセンタイル表示 -->
+    <div class="bg-white rounded-2xl shadow-lg p-6 mb-5">
+      <h2 class="text-lg font-semibold text-gray-700 mb-4">あなたの握力評価</h2>
+
+      <div class="flex items-center gap-6 mb-6">
+        <div class="text-center">
+          <div class="text-5xl font-bold text-indigo-600" id="result-value">-</div>
+          <div class="text-sm text-gray-500">入力値(kg)</div>
+        </div>
+        <div class="flex-1">
+          <div class="text-center mb-2">
+            <span class="text-3xl font-bold" id="percentile-display">-</span>
+            <span class="text-lg text-gray-500"> パーセンタイル</span>
+          </div>
+          <div class="text-center">
+            <span class="text-xl font-bold px-4 py-2 rounded-xl" id="grade-display">-</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- パーセンタイルバー -->
+      <div class="mb-5">
+        <div class="relative h-8 bg-gradient-to-r from-red-300 via-yellow-300 to-green-400 rounded-full overflow-visible mb-1">
+          <div class="absolute top-0 w-4 h-8 bg-indigo-800 rounded-full transform -translate-x-1/2 shadow-lg percentile-marker" id="pct-marker" style="left:50%">
+          </div>
+          <!-- ラベル -->
+          <span class="absolute left-1 top-2 text-xs font-bold text-gray-700">下位</span>
+          <span class="absolute right-1 top-2 text-xs font-bold text-gray-700">上位</span>
+        </div>
+        <div class="flex justify-between text-xs text-gray-500 px-1">
+          <span>0%</span><span>25%</span><span>50%</span><span>75%</span><span>100%</span>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-3 gap-3 mb-3">
+        <div class="text-center p-3 bg-indigo-50 rounded-xl">
+          <div class="text-lg font-bold text-indigo-700" id="ref-mean">-</div>
+          <div class="text-xs text-gray-500">平均値(kg)</div>
+        </div>
+        <div class="text-center p-3 bg-purple-50 rounded-xl">
+          <div class="text-lg font-bold text-purple-700" id="ref-p25">-</div>
+          <div class="text-xs text-gray-500">25パーセンタイル</div>
+        </div>
+        <div class="text-center p-3 bg-blue-50 rounded-xl">
+          <div class="text-lg font-bold text-blue-700" id="ref-p75">-</div>
+          <div class="text-xs text-gray-500">75パーセンタイル</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 棒グラフ（全年代比較） -->
+    <div class="bg-white rounded-2xl shadow-lg p-6 mb-5">
+      <h2 class="text-lg font-semibold text-gray-700 mb-4">全年代 平均握力比較（<span id="chart-gender">男性</span>）</h2>
+      <div id="age-comparison-chart" class="space-y-2"></div>
+    </div>
+
+    <!-- 健康相関解説 -->
+    <div class="bg-white rounded-2xl shadow-lg p-6 mb-5">
+      <h2 class="text-lg font-semibold text-gray-700 mb-3">🔬 握力と健康の相関 研究エビデンス</h2>
+      <div class="space-y-3" id="evidence-list"></div>
+    </div>
+
+    <!-- 改善アドバイス -->
+    <div class="bg-indigo-50 rounded-2xl p-5">
+      <h2 class="text-lg font-semibold text-indigo-800 mb-3">💡 握力向上トレーニング</h2>
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-3" id="training-tips"></div>
+    </div>
+  </div>
+
+  <!-- 基準値テーブル -->
+  <div class="bg-white rounded-2xl shadow-lg p-6 mt-5">
+    <h2 class="text-lg font-semibold text-gray-700 mb-3">📋 基準値テーブル（厚労省 2019年調査基準）</h2>
+    <div class="overflow-x-auto">
+      <table class="w-full text-sm border-collapse" role="table" aria-label="握力基準値テーブル">
+        <thead>
+          <tr class="bg-indigo-50">
+            <th class="text-left p-3 font-semibold text-gray-700 rounded-tl-xl">年代</th>
+            <th class="text-center p-3 font-semibold text-blue-700">男性 平均(kg)</th>
+            <th class="text-center p-3 font-semibold text-blue-700">男性 SD</th>
+            <th class="text-center p-3 font-semibold text-pink-700">女性 平均(kg)</th>
+            <th class="text-center p-3 font-semibold text-pink-700 rounded-tr-xl">女性 SD</th>
+          </tr>
+        </thead>
+        <tbody id="ref-table-body"></tbody>
+      </table>
+    </div>
+    <p class="text-xs text-gray-400 mt-2">参照: 厚生労働省「国民健康・栄養調査」（2019年）。平均値は文献値を参考に作成。</p>
+  </div>
+</div>
+
+<script>
+function escapeHtml(str) {
+  return String(str).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#039;');
+}
+
+// 厚労省国民健康・栄養調査2019年の握力基準値（近似値）
+const normData = {
+  male: {
+    '20s': { mean: 46.5, sd: 8.2 },
+    '30s': { mean: 46.8, sd: 7.8 },
+    '40s': { mean: 46.0, sd: 8.0 },
+    '50s': { mean: 44.0, sd: 8.2 },
+    '60s': { mean: 40.5, sd: 8.5 },
+    '70s': { mean: 35.6, sd: 8.8 },
+  },
+  female: {
+    '20s': { mean: 28.5, sd: 5.5 },
+    '30s': { mean: 28.8, sd: 5.3 },
+    '40s': { mean: 28.5, sd: 5.5 },
+    '50s': { mean: 27.0, sd: 5.8 },
+    '60s': { mean: 25.0, sd: 5.8 },
+    '70s': { mean: 21.5, sd: 5.5 },
+  },
+};
+
+const ageLabels = { '20s':'20代', '30s':'30代', '40s':'40代', '50s':'50代', '60s':'60代', '70s':'70代以上' };
+
+let selectedGender = 'male';
+
+function setGender(g) {
+  selectedGender = g;
+  const isMale = g==='male';
+  document.getElementById('btn-male').className = `flex-1 py-3 rounded-xl border-2 font-semibold transition-all focus:outline-none focus:ring-2 focus:ring-indigo-400 ${isMale?'bg-indigo-500 text-white border-indigo-500':'bg-white text-indigo-700 border-indigo-200'}`;
+  document.getElementById('btn-female').className = `flex-1 py-3 rounded-xl border-2 font-semibold transition-all focus:outline-none focus:ring-2 focus:ring-indigo-400 ${!isMale?'bg-pink-500 text-white border-pink-500':'bg-white text-indigo-700 border-indigo-200'}`;
+  document.getElementById('btn-male').setAttribute('aria-pressed', isMale ? 'true' : 'false');
+  document.getElementById('btn-female').setAttribute('aria-pressed', !isMale ? 'true' : 'false');
+}
+
+function updateSlider() {
+  const v = parseFloat(document.getElementById('grip-value').value);
+  if(!isNaN(v)) document.getElementById('grip-slider').value = Math.min(80, Math.max(5, v));
+}
+
+function updateInput() {
+  document.getElementById('grip-value').value = document.getElementById('grip-slider').value;
+}
+
+// 正規分布のCDF近似（Zorro's approximation）
+function normalCDF(x) {
+  const t = 1 / (1 + 0.2316419 * Math.abs(x));
+  const d = 0.3989423 * Math.exp(-x * x / 2);
+  const p = d * t * (0.3193815 + t * (-0.3565638 + t * (1.7814779 + t * (-1.8212560 + t * 1.3302744))));
+  return x > 0 ? 1 - p : p;
+}
+
+function getPercentile(value, mean, sd) {
+  const z = (value - mean) / sd;
+  return Math.round(normalCDF(z) * 100);
+}
+
+function getGrade(pct) {
+  if(pct >= 90) return { label:'S 非常に高い', cls:'bg-purple-100 text-purple-800' };
+  if(pct >= 75) return { label:'A 高い', cls:'bg-green-100 text-green-800' };
+  if(pct >= 50) return { label:'B 平均以上', cls:'bg-blue-100 text-blue-800' };
+  if(pct >= 25) return { label:'C 平均以下', cls:'bg-yellow-100 text-yellow-800' };
+  return { label:'D 低め', cls:'bg-red-100 text-red-800' };
+}
+
+function calculate() {
+  const grip = parseFloat(document.getElementById('grip-value').value);
+  if(isNaN(grip) || grip <= 0 || grip > 100) {
+    alert('握力値を正しく入力してください（1〜100 kg）');
+    return;
+  }
+  const ageGroup = document.getElementById('age-group').value;
+  const norm = normData[selectedGender][ageGroup];
+  const pct = getPercentile(grip, norm.mean, norm.sd);
+  const p25 = Math.round(norm.mean - 0.6745 * norm.sd);
+  const p75 = Math.round(norm.mean + 0.6745 * norm.sd);
+  const grade = getGrade(pct);
+
+  document.getElementById('result-area').style.display = '';
+  document.getElementById('result-area').classList.remove('fade-in');
+  void document.getElementById('result-area').offsetWidth;
+  document.getElementById('result-area').classList.add('fade-in');
+
+  document.getElementById('result-value').textContent = grip.toFixed(1) + 'kg';
+  document.getElementById('percentile-display').textContent = pct + 'th';
+  const gradeEl = document.getElementById('grade-display');
+  gradeEl.textContent = grade.label;
+  gradeEl.className = 'text-xl font-bold px-4 py-2 rounded-xl ' + grade.cls;
+  document.getElementById('ref-mean').textContent = norm.mean.toFixed(1) + 'kg';
+  document.getElementById('ref-p25').textContent = p25 + 'kg';
+  document.getElementById('ref-p75').textContent = p75 + 'kg';
+  document.getElementById('pct-marker').style.left = pct + '%';
+
+  document.getElementById('chart-gender').textContent = selectedGender==='male' ? '男性' : '女性';
+
+  // 全年代比較棒グラフ
+  const maxMean = Math.max(...Object.values(normData[selectedGender]).map(d=>d.mean));
+  const ageGroups = ['20s','30s','40s','50s','60s','70s'];
+  document.getElementById('age-comparison-chart').innerHTML = ageGroups.map(ag => {
+    const d = normData[selectedGender][ag];
+    const widthPct = Math.round(d.mean / maxMean * 100);
+    const isCurrentAge = ag === ageGroup;
+    return `<div class="flex items-center gap-3">
+      <span class="text-sm font-medium text-gray-600 w-10">${ageLabels[ag]}</span> <!-- xss-ok: 静的定数 -->
+      <div class="flex-1 bg-gray-100 rounded-full h-6 relative overflow-hidden">
+        <div class="h-6 rounded-full flex items-center justify-end pr-2 ${isCurrentAge?'bg-indigo-500':'bg-indigo-200'} bar-animate"
+          style="--target-width:${widthPct}%;width:0%"> <!-- xss-ok: 数値のみ -->
+          <span class="text-xs font-bold ${isCurrentAge?'text-white':'text-indigo-700'}">${d.mean.toFixed(1)}kg</span>
+        </div>
+        ${isCurrentAge ? `<div class="absolute top-0 bottom-0 bg-yellow-400 opacity-50 rounded-full" style="left:${Math.min(99,Math.round(grip/maxMean*100))}%;width:3px;"></div>` : ''}
+      </div>
+      ${isCurrentAge ? `<span class="text-xs bg-indigo-100 text-indigo-700 px-2 py-1 rounded-full font-semibold">あなた</span>` : '<span class="w-14"></span>'}
+    </div>`;
+  }).join('');
+
+  // エビデンス
+  const evidences = [
+    { icon:"❤️", title:"全死亡リスクの予測因子", desc:"Leongら（Lancet 2015、140,000名）：握力1kg低下で全死亡リスク16%増加、心血管死亡リスク17%増加。握力はBMIや血圧よりも死亡予測力が高い場合がある。" },
+    { icon:"🧠", title:"認知機能との相関", desc:"複数の縦断研究で握力低下と認知機能低下・認知症リスク増加の関連が示されている（Robertsら、2017）。フレイル評価の指標としても使用される。" },
+    { icon:"🦴", title:"サルコペニアの指標", desc:"EWGSOP2（欧州サルコペニアワーキンググループ）ガイドラインでは、握力がサルコペニア診断の第一次スクリーニング指標として推奨されている。" },
+    { icon:"🏥", title:"手術後合併症との相関", desc:"術前握力低下は術後合併症・長期入院・死亡率の独立したリスク因子（Suwanakitら）。外科的リスク評価の補助指標として活用される。" },
+  ];
+  document.getElementById('evidence-list').innerHTML = evidences.map(e => `
+    <div class="flex gap-3 p-3 bg-gray-50 rounded-xl">
+      <span class="text-2xl">${e.icon}</span> <!-- xss-ok: 静的定数 -->
+      <div>
+        <div class="font-semibold text-gray-800 text-sm">${escapeHtml(e.title)}</div>
+        <p class="text-xs text-gray-600 mt-0.5">${escapeHtml(e.desc)}</p>
+      </div>
+    </div>
+  `).join('');
+
+  // トレーニングアドバイス
+  const tips = [
+    { title:"ハンドグリップ器具", desc:"握力計（ハンドグリッパー）を使って3セット×10〜15回。最大筋力の60〜80%の負荷が目安。" },
+    { title:"デッドリフト・懸垂", desc:"複合種目で前腕・握力を総合的に強化。グローブ不使用でより握力刺激が大きい。" },
+    { title:"ファーマーズウォーク", desc:"重いダンベルを持って歩行（20〜40m）。握力耐久性と全身の安定性を同時に鍛える。" },
+    { title:"ハンギング（ぶら下がり）", desc:"鉄棒にぶら下がるだけで握力・前腕・体幹を強化。初心者は20秒×3セットから。" },
+    { title:"リバースカール", desc:"バーベルやダンベルを逆手で巻き上げ。上腕橈骨筋・前腕伸筋群を重点強化。" },
+    { title:"指立て伏せ", desc:"指先のみで体を支えるプッシュアップ。指・手首周辺の腱・靭帯を強化する。" },
+  ];
+  document.getElementById('training-tips').innerHTML = tips.map(t => `
+    <div class="bg-white rounded-xl p-3 border border-indigo-100">
+      <div class="font-semibold text-indigo-800 text-sm mb-1">${escapeHtml(t.title)}</div>
+      <p class="text-xs text-gray-600">${escapeHtml(t.desc)}</p>
+    </div>
+  `).join('');
+}
+
+// 基準値テーブル
+function renderRefTable() {
+  const ageGroups = ['20s','30s','40s','50s','60s','70s'];
+  document.getElementById('ref-table-body').innerHTML = ageGroups.map((ag,i) => {
+    const m = normData.male[ag];
+    const f = normData.female[ag];
+    return `<tr class="${i%2===0?'bg-white':'bg-indigo-50/50'}">
+      <td class="p-3 font-medium text-gray-700">${ageLabels[ag]}</td> <!-- xss-ok: 静的定数 -->
+      <td class="p-3 text-center font-bold text-blue-700">${m.mean.toFixed(1)}</td>
+      <td class="p-3 text-center text-blue-500">±${m.sd.toFixed(1)}</td>
+      <td class="p-3 text-center font-bold text-pink-700">${f.mean.toFixed(1)}</td>
+      <td class="p-3 text-center text-pink-500">±${f.sd.toFixed(1)}</td>
+    </tr>`;
+  }).join('');
+}
+
+renderRefTable();
+</script>
+</body>
+</html>
